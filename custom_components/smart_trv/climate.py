@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import deque
 from datetime import datetime, timedelta
 import logging
+import math
 from typing import Any
 
 from homeassistant.components.climate import (
@@ -46,7 +47,7 @@ from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_interval,
 )
-from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.helpers.restore_state import RestoredExtraData, RestoreEntity
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -58,6 +59,8 @@ from .const import (
     CONF_KP,
     CONF_AUTO_TUNE,
     CONF_HEATS_ROOMS,
+    CONF_MOLD,
+    CONF_WINDOW_DETECTION,
     CONF_OUTDOOR_GAIN,
     CONF_OUTDOOR_SENSOR,
     CONF_PREHEAT,
@@ -78,12 +81,14 @@ from .const import (
     BATTERY_LOW,
     DEFAULT_AUTO_TUNE,
     DEFAULT_MAX_CUT,
+    DEFAULT_MOLD,
     DEFAULT_OUTDOOR_GAIN,
     DEFAULT_PREHEAT,
     DEFAULT_SUMMER,
     DEFAULT_SUN,
     DEFAULT_TRV_STEP,
     DEFAULT_WINDOW_CLOSE_DELAY,
+    DEFAULT_WINDOW_DETECTION,
     DEFAULT_WINDOW_OPEN_DELAY,
     DOMAIN,
     SIGNAL_SETTINGS,
@@ -99,6 +104,14 @@ from .const import (
     TRV_MIN_TEMP,
 )
 from .controller import PIController
+from .insight import (
+    DRAFT_MAX_HOURS,
+    DRAFT_OUTDOOR,
+    DraftDetector,
+    HeatingHistory,
+    MoldRisk,
+    openings,
+)
 from .learning import (
     MAX_PREHEAT_HOURS,
     SUN_LEAD_HOURS,
@@ -302,6 +315,21 @@ class SmartTRVClimate(ClimateEntity, RestoreEntity):
         self._heating_clock: datetime | None = None
         self._was_heating = False
 
+        # The last week's heating against the weather, compared with the weeks before.
+        self._heating_history = HeatingHistory()
+        self._was_open = (0.0, 0.0)  # valve opening at the last run, see insight.openings
+        # Mould: the outer walls' humidity, from the room's humidity sensor and outdoors.
+        self._mold = MoldRisk()
+        self._mold_clock: datetime | None = None
+        self._mold_protect = bool(conf.get(CONF_MOLD, DEFAULT_MOLD))
+        self._night_chosen = False  # the user set the temperature tonight: don't raise it
+        # An open window without a sensor: only in rooms that have none.
+        self._draft = (
+            DraftDetector()
+            if not self._windows and conf.get(CONF_WINDOW_DETECTION, DEFAULT_WINDOW_DETECTION)
+            else None
+        )
+
         # Auto-tuning starts from the configured Kp/Ki and nudges them once a day.
         self._opt_gains = [self._pi.kp, self._pi.ki]
         self._tuner = (
@@ -367,6 +395,11 @@ class SmartTRVClimate(ClimateEntity, RestoreEntity):
                 self._tuner.kp = self._pi.kp = float(last.attributes[ATTR_KP])
                 self._tuner.ki = self._pi.ki = float(last.attributes[ATTR_KI])
                 self._tuner.last_change = last.attributes.get(ATTR_LAST_TUNING)
+
+        if (extra := await self.async_get_last_extra_data()) is not None:
+            data = extra.as_dict()
+            self._heating_history.load(data.get("heating_history"))
+            self._mold.load(data.get("mold"))
 
         self._find_battery_entities()
         self._find_humidity_sensor()
@@ -482,6 +515,8 @@ class SmartTRVClimate(ClimateEntity, RestoreEntity):
 
         self._count_heating(now)
         self._update_summer(now)
+        self._update_mold(now)
+        self._follow_draft(now)
         if self._exercise_due(now):
             await self._async_exercise(now)
             self._publish()
@@ -673,6 +708,7 @@ class SmartTRVClimate(ClimateEntity, RestoreEntity):
             "error": round(self._pi.error, 2),
             "p_term": round(self._pi.kp * self._pi.error, 2),
             "integral": round(self._pi.integral, 2),
+            **self._insights(),
             "heat_source": self._heat_source_seen is not None,
             "heat_from_room": self._room_heat_seen is not None,
             # What preheat has learned (diagnostic sensors).
@@ -723,6 +759,28 @@ class SmartTRVClimate(ClimateEntity, RestoreEntity):
         return diag
 
     # ------------------------------------------------------------------- helpers
+
+    def _insights(self) -> dict[str, Any]:
+        """Mould risk, heating against the weather, and a window we only guess is open."""
+        compared = self._heating_history.compare()
+        out: dict[str, Any] = {
+            "heating_vs_normal": round(compared[0]) if compared else None,
+            "uses_more": self._heating_history.uses_more(),
+            "window_guess_until": (
+                self._fmt_time(dt_util.utc_from_timestamp((self._draft.since + DRAFT_MAX_HOURS) * 3600))
+                if self._draft is not None and self._draft.since is not None and not self._window_off
+                else None
+            ),
+            "night_raised_from": (
+                self._entry.runtime_data.night_temperature
+                if self._night_active and self._night_goal() > self._entry.runtime_data.night_temperature
+                else None
+            ),
+        }
+        if self._humidity_sensor and self._outdoor_sensor:  # else the entities are unavailable
+            out["wall_humidity"] = None if self._mold.average is None else round(self._mold.average)
+            out["mold_risk"] = self._mold.risk if self._mold.average is not None else None
+        return out
 
     @property
     def _night_scheduled(self) -> bool:
@@ -871,6 +929,71 @@ class SmartTRVClimate(ClimateEntity, RestoreEntity):
         ]
         await self._async_push_to_trvs(min([TRV_MAX_TEMP, *highest]), now)
 
+    def _update_mold(self, now: datetime) -> None:
+        """How damp the coldest wall spots are; also while off, that's when walls get cold."""
+        if not self._night_scheduled:
+            self._night_chosen = False
+        last, self._mold_clock = self._mold_clock, now
+        humidity = self._read_float(self._humidity_sensor) if self._humidity_sensor else None
+        outdoor = self._outdoor()
+        if humidity is None or outdoor is None or self._room_temp is None:
+            return
+        hours = 0.0 if last is None else min((now - last).total_seconds() / 3600, MAX_DT_HOURS)
+        had_risk = self._mold.risk
+        self._mold.observe(self._room_temp, humidity, outdoor, hours)
+        if self._mold.risk != had_risk:
+            _LOGGER.info("%s: mould risk %s", self.entity_id, "on" if self._mold.risk else "gone")
+
+    def _night_goal(self) -> float:
+        """The night temperature; halfway to the day temperature while the walls are damp,
+        because a cold room makes cold, damp walls."""
+        night = self._entry.runtime_data.night_temperature
+        if (
+            not self._mold_protect or not self._mold.risk or self._night_chosen
+            or night >= self._day_target
+        ):
+            return night
+        return min(self._day_target, math.ceil(night + self._day_target) / 2)
+
+    def _follow_draft(self, now: datetime) -> None:
+        """Rooms without a window sensor: a sudden drop is an open window."""
+        if self._draft is None or self._room_temp is None:
+            return
+        if self._attr_hvac_mode == HVACMode.OFF or self._summer:
+            self._draft.reset()
+            return
+        outdoor = self._outdoor()
+        mild = outdoor is not None and self._room_temp - outdoor < DRAFT_OUTDOOR
+        was_open = self._draft.open
+        # Cooling back after a shower or a stove is fast too.
+        self._draft.observe(
+            now.timestamp() / 3600, self._room_temp, ignore=mild or self._learning_paused(now)
+        )
+        if self._draft.open != was_open:
+            _LOGGER.info(
+                "%s: %s", self.entity_id,
+                "sudden drop, a window seems open" if self._draft.open else "heating again",
+            )
+
+    def _valve_openings(self) -> tuple[float, float]:
+        """Average valve opening of the room's TRVs (0-1), for the narrow and the wide guess."""
+        if self.hvac_action == HVACAction.OFF:
+            return 0.0, 0.0
+        if (position := self._valve_position()) is not None:
+            return position / 100, position / 100
+        guesses = []
+        for trv in self._trvs:
+            if (s := self.hass.states.get(trv)) is None:
+                continue
+            local, setpoint = s.attributes.get(ATTR_CURRENT_TEMPERATURE), s.attributes.get(ATTR_TEMPERATURE)
+            if trv not in self._rejected:
+                setpoint = self._trv_setpoint or setpoint
+            if local is not None and setpoint is not None:
+                guesses.append(openings(float(setpoint), float(local)))
+        if not guesses:
+            return 0.0, 0.0
+        return sum(g[0] for g in guesses) / len(guesses), sum(g[1] for g in guesses) / len(guesses)
+
     def _count_heating(self, now: datetime) -> None:
         """Add up the time the room heats, today (reset at midnight) and in total."""
         today = dt_util.as_local(now).date().isoformat()
@@ -880,6 +1003,15 @@ class SmartTRVClimate(ClimateEntity, RestoreEntity):
             hours = min((now - self._heating_clock).total_seconds() / 3600, MAX_DT_HOURS)
             self._heating_today += hours
             self._heating_total += hours
+        elapsed = 0.0
+        if self._heating_clock is not None:
+            elapsed = min((now - self._heating_clock).total_seconds() / 3600, MAX_DT_HOURS)
+        self._heating_history.observe(
+            today, elapsed, self._was_open, self._outdoor(),
+            inactive=self._attr_hvac_mode == HVACMode.OFF or self._summer
+            or self._lowered in ("away", "holiday"),
+        )
+        self._was_open = self._valve_openings()
         self._heating_clock = now
         self._was_heating = self.hvac_action == HVACAction.HEATING
 
@@ -1176,8 +1308,8 @@ class SmartTRVClimate(ClimateEntity, RestoreEntity):
 
     @property
     def _window_open(self) -> bool:
-        """Whether heating is off for an open window (after the open delay)."""
-        return self._window_off
+        """Whether heating is off for an open window (after the open delay, or guessed)."""
+        return self._window_off or (self._draft is not None and self._draft.open)
 
     def _any_window_open(self) -> bool:
         return any(
@@ -1225,7 +1357,7 @@ class SmartTRVClimate(ClimateEntity, RestoreEntity):
                 temp = min(temp, data.night_temperature)
             return min(temp, self._day_target)
         if self._night_active:
-            return data.night_temperature
+            return self._night_goal()
         return self._day_target
 
     # HA 2026.11 renamed the temperature members to native_* and will drop the old names in
@@ -1312,6 +1444,13 @@ class SmartTRVClimate(ClimateEntity, RestoreEntity):
             ATTR_HEATING_DAY: self._heating_day,
         }
 
+    @property
+    def extra_restore_state_data(self) -> RestoredExtraData:
+        """Weeks of history: kept over a restart, but not in the recorder on every update."""
+        return RestoredExtraData(
+            {"heating_history": self._heating_history.to_dict(), "mold": self._mold.to_dict()}
+        )
+
     async def async_set_temperature(self, **kwargs: Any) -> None:
         if (temp := kwargs.get(ATTR_TEMPERATURE)) is None:
             return
@@ -1320,6 +1459,7 @@ class SmartTRVClimate(ClimateEntity, RestoreEntity):
             self._entry.runtime_data.away_temperature = float(temp)
             async_dispatcher_send(self.hass, SIGNAL_SETTINGS.format(self._entry.entry_id))
         elif self._night_active:
+            self._night_chosen = True
             self._entry.runtime_data.night_temperature = float(temp)
             async_dispatcher_send(self.hass, SIGNAL_SETTINGS.format(self._entry.entry_id))
         else:

@@ -12,7 +12,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_NAME, EntityCategory, UnitOfTemperature, UnitOfTime
+from homeassistant.const import CONF_NAME, PERCENTAGE, EntityCategory, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -85,6 +85,23 @@ SENSORS = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         suggested_display_precision=1,
+    ),
+    # The last week against the weeks before, for the same weather.
+    SmartTRVSensorDescription(
+        key="heating_vs_normal",
+        translation_key="heating_vs_normal",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+    ),
+    # Humidity at the coldest spots of the outer walls, 24 h average.
+    SmartTRVSensorDescription(
+        key="wall_humidity",
+        translation_key="wall_humidity",
+        native_unit_of_measurement=PERCENTAGE,
+        device_class=SensorDeviceClass.HUMIDITY,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
     ),
     # What preheat has learned about the room.
     SmartTRVSensorDescription(

@@ -84,6 +84,10 @@ Choose window and door sensors under **Configure**. Smart TRV then turns the TRV
 
 While a delay runs, the explanation shows e.g. "🪟 Window/door open: turning off in 45 s". A window already open when Home Assistant starts turns the TRVs off at once.
 
+### Without a window sensor
+
+If the room has no window or door sensors, Smart TRV watches the temperature. A drop of at least 0.6 °C within 15 minutes means a window is probably open, and the TRVs turn off until the room is 0.2 °C warmer again, 30 minutes at most. Cooling back after a shower or a wood stove doesn't count, nor does mild weather (less than 8 °C between outside and inside). The explanation shows "🪟 The temperature dropped fast". If the room sensor is far from the window, it may miss a short airing. Can be turned off under Configure → *Detect an open window without a sensor*.
+
 ## Night temperature per room
 
 1. Create a schedule in Home Assistant (Settings → Devices & services → Helpers → Schedule), e.g. `schedule.night_heating`, that is **on at night**. Several rooms can share one schedule.
@@ -177,6 +181,24 @@ With strong sun the room still gets warmer than the target: a shut valve can't c
 ## Heating time
 
 `sensor.<room>_heating_today` shows how many hours the room has heated today (it starts over at midnight), and `sensor.<room>_heating_total` adds up all the time. Home Assistant keeps statistics for both, so a *Statistics graph* card with the "change" stat shows the heating time per day, week or month for each room side by side.
+
+### Compared with the weather
+
+`sensor.<room>_heating_vs_normal` shows how many percent more or less the room heated over the last week than it usually does in the same weather. It learns how heating follows the outdoor temperature from the four weeks before, so you can see whether e.g. a lower night temperature saves anything. If the room uses at least 30 % more than normal, the explanation shows a ⚠️: a window may be ajar, or a valve may not close.
+
+- It needs an outdoor sensor and at least two weeks of data. Until then it shows *unknown*. Days on holiday, in summer mode or with the heating off don't count.
+- It isn't kWh, but how far the valve has been open. A TRV602 reports that itself. A TV02 doesn't, so Smart TRV reckons with both a valve that opens fast and one that opens slowly, and only shows the change both agree on. The number can therefore be too low, or 0, although there is a difference.
+- After a month the new way of heating has become the normal one, and the number goes back towards 0.
+
+In the simulation (`python tests/simulate_insight.py`) changing weather alone gave no false warnings, with an uncertainty of about ±5 %. 50 % more heat loss gave a warning in 10 of 10 rooms when the valve opened fast, but in only 1 of 10 when it opened slowly and didn't report its position.
+
+## Mould
+
+Mould grows where the air meets a cold wall, especially in corners and behind furniture. With an outdoor sensor and a humidity sensor on the same device as the room sensor (e.g. an SHT4x), Smart TRV estimates the humidity at the coldest spots of the outer walls: `sensor.<room>_wall_humidity`, averaged over a day so a shower doesn't count.
+
+When it reaches 80 %, `binary_sensor.<room>_mold_risk` turns on and the explanation shows a ⚠️ with advice to air the room. It turns off again under 75 %. Meanwhile the night setback is halved, because a cold room makes colder, damper walls: with 21 °C by day and 18 °C at night, the room keeps 19.5 °C. If you turn the thermostat yourself at night, your temperature applies for the rest of the night. The smaller setback can be turned off under Configure → *Protect against mould*. The warning stays.
+
+The number is an estimate for a typical cold corner (temperature factor 0.7). A well insulated house has warmer walls, and a poorly insulated wall can be colder.
 
 ## Outdoor temperature
 

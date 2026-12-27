@@ -17,7 +17,9 @@
           "presence": "Hjemme",
           "return_time": "Hjem fra ferie",
           "summer_off": "Sluk om sommeren",
-          "sun_learning": "Lær af solen"
+          "sun_learning": "Lær af solen",
+          "window_detection": "Opdag åbent vindue uden sensor",
+          "mold_protection": "Beskyt mod skimmel"
         },
         "data_description": {
           "room_sensor": "Sensoren der måler den temperatur, du faktisk vil styre efter.",
@@ -30,7 +32,9 @@
           "presence": "Valgfri. Fx zone.home (antal personer hjemme) eller en person. Har ingen været hjemme i 30 min, holder rummet sin ude-temperatur (indstilles på enhedssiden).",
           "return_time": "Valgfri. En input_datetime med, hvornår I kommer hjem. Mens ingen er hjemme, holder rummet ude-temperaturen og varmer op, så det er varmt, når I kommer.",
           "summer_off": "Kræver udetemperatur. Slukker varmen, når det i gennemsnit har været over 16 °C udenfor i et døgn, og tænder igen under 14 °C. Imens motioneres ventilerne en gang om ugen.",
-          "sun_learning": "Kræver en vejr-entitet. Lærer, hvornår solen varmer rummet, og skruer lidt ned før på solrige dage."
+          "sun_learning": "Kræver en vejr-entitet. Lærer, hvornår solen varmer rummet, og skruer lidt ned før på solrige dage.",
+          "window_detection": "Kun i rum uden vindues-/dørsensorer. Falder temperaturen mindst 0,6 °C på 15 min, slukkes TRV'erne, til rummet bliver varmere igen, dog højst 30 min.",
+          "mold_protection": "Kræver udetemperatur og en fugtsensor på samme enhed som rumsensoren. Er ydervæggene fugtige nok til skimmel, halveres natsænkningen, til de er tørre igen. Advarslen vises altid."
         },
         "sections": {
           "advanced": {
@@ -70,7 +74,9 @@
           "presence": "Hjemme",
           "return_time": "Hjem fra ferie",
           "summer_off": "Sluk om sommeren",
-          "sun_learning": "Lær af solen"
+          "sun_learning": "Lær af solen",
+          "window_detection": "Opdag åbent vindue uden sensor",
+          "mold_protection": "Beskyt mod skimmel"
         },
         "data_description": {
           "room_sensor": "Sensoren der måler den temperatur, du faktisk vil styre efter.",
@@ -83,7 +89,9 @@
           "presence": "Valgfri. Fx zone.home (antal personer hjemme) eller en person. Har ingen været hjemme i 30 min, holder rummet sin ude-temperatur (indstilles på enhedssiden).",
           "return_time": "Valgfri. En input_datetime med, hvornår I kommer hjem. Mens ingen er hjemme, holder rummet ude-temperaturen og varmer op, så det er varmt, når I kommer.",
           "summer_off": "Kræver udetemperatur. Slukker varmen, når det i gennemsnit har været over 16 °C udenfor i et døgn, og tænder igen under 14 °C. Imens motioneres ventilerne en gang om ugen.",
-          "sun_learning": "Kræver en vejr-entitet. Lærer, hvornår solen varmer rummet, og skruer lidt ned før på solrige dage."
+          "sun_learning": "Kræver en vejr-entitet. Lærer, hvornår solen varmer rummet, og skruer lidt ned før på solrige dage.",
+          "window_detection": "Kun i rum uden vindues-/dørsensorer. Falder temperaturen mindst 0,6 °C på 15 min, slukkes TRV'erne, til rummet bliver varmere igen, dog højst 30 min.",
+          "mold_protection": "Kræver udetemperatur og en fugtsensor på samme enhed som rumsensoren. Er ydervæggene fugtige nok til skimmel, halveres natsænkningen, til de er tørre igen. Advarslen vises altid."
         },
         "sections": {
           "advanced": {
@@ -159,6 +167,12 @@
       },
       "sun_reduction": {
         "name": "Solsænkning"
+      },
+      "heating_vs_normal": {
+        "name": "Forbrug mod normalt"
+      },
+      "wall_humidity": {
+        "name": "Fugt ved kolde vægge"
       }
     },
     "number": {
@@ -175,6 +189,9 @@
       },
       "heat_source": {
         "name": "Ekstra varmekilde"
+      },
+      "mold_risk": {
+        "name": "Skimmelrisiko"
       }
     }
   }

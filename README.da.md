@@ -84,6 +84,10 @@ Vælg vindues- og dørsensorer under **Konfigurer**. Så slukker Smart TRV TRV'e
 
 Mens timeren kører, står der fx "🪟 Vindue/dør åben: slukker om 45 sek." i forklaringen. Står vinduet allerede åbent, når Home Assistant starter, slukkes der med det samme.
 
+### Uden vinduessensor
+
+Har rummet ingen vindues- eller dørsensorer, holder Smart TRV øje med temperaturen. Falder den mindst 0,6 °C på 15 minutter, er et vindue nok åbent, og TRV'erne slukkes, til rummet er blevet 0,2 °C varmere igen, dog højst i 30 minutter. Afkøling efter et bad eller en brændeovn tæller ikke, og det gør mildt vejr (under 8 °C forskel på ude og inde) heller ikke. I forklaringen står der "🪟 Temperaturen faldt hurtigt". Sidder rumsensoren langt fra vinduet, opdager den måske ikke en kort udluftning. Kan slås fra under Konfigurer → *Opdag åbent vindue uden sensor*.
+
 ## Nattemperatur pr. rum
 
 1. Lav en tidsplan i Home Assistant (Indstillinger → Enheder og tjenester → Hjælpere → Tidsplan), fx `schedule.christian_nat_varme`, der er **tændt om natten**. Flere rum kan godt dele samme plan.
@@ -180,6 +184,24 @@ Med kraftig sol bliver rummet stadig varmere end målet: en lukket ventil kan ik
 ## Varmetid
 
 `sensor.<rum>_heating_today` viser, hvor mange timer rummet har varmet i dag (den starter forfra ved midnat), og `sensor.<rum>_heating_total` lægger al tiden sammen. Home Assistant gemmer statistik for begge, så et *Statistikgraf*-kort med "ændring" viser varmetiden pr. dag, uge eller måned for hvert rum side om side.
+
+### I forhold til vejret
+
+`sensor.<rum>_heating_vs_normal` viser, hvor mange procent mere eller mindre rummet har varmet den seneste uge, end det plejer i samme vejr. Den lærer sammenhængen mellem varme og udetemperatur ud fra de fire uger før. Så kan du se, om fx en lavere nattemperatur sparer noget. Bruger rummet mindst 30 % mere end normalt, kommer der en ⚠️ i forklaringen: måske står et vindue på klem, eller en ventil lukker ikke.
+
+- Kræver en udeføler og mindst to ugers data. Indtil da viser den *ukendt*. Dage med ferie, sommer eller slukket varme tæller ikke med.
+- Det er ikke kWh, men hvor meget ventilen har været åben. TRV602 melder det selv. En TV02 gør ikke, så dér regner Smart TRV både med en ventil, der åbner hurtigt, og en, der åbner langsomt, og viser kun den ændring, begge er enige om. Tallet kan derfor være for lavt, eller 0, selv om der er en forskel.
+- Efter en måned er den nye måde at varme på blevet det normale, og tallet går mod 0 igen.
+
+I simuleringen (`python tests/simulate_insight.py`) gav skiftende vejr alene ingen falske advarsler, og usikkerheden var ca. ±5 %. 50 % mere varmetab gav advarsel i 10 af 10 rum, når ventilen åbnede hurtigt, men kun i 1 af 10, når den åbnede langsomt og ikke selv meldte sin position.
+
+## Skimmel
+
+Skimmel gror, hvor luften møder en kold væg, især i hjørner og bag møbler. Med en udeføler og en fugtsensor på samme enhed som rumsensoren (fx en SHT4x) anslår Smart TRV fugten ved de koldeste steder på ydervæggene: `sensor.<rum>_wall_humidity`, gennemsnit over et døgn, så et bad ikke tæller.
+
+Når den 80 %, tænder `binary_sensor.<rum>_mold_risk`, og der kommer en ⚠️ i forklaringen med råd om at lufte ud. Den slukker igen under 75 %. Imens halveres natsænkningen, fordi et koldt rum giver koldere og fugtigere vægge: er dagen 21 °C og natten 18 °C, holder rummet 19,5 °C. Drejer du selv på termostaten om natten, gælder din temperatur resten af natten. Den mindre natsænkning kan slås fra under Konfigurer → *Beskyt mod skimmel*. Advarslen bliver.
+
+Tallet er et skøn for et typisk koldt hjørne (temperaturfaktor 0,7). Et velisoleret hus har varmere vægge, og en dårligt isoleret væg kan være koldere.
 
 ## Udetemperatur
 

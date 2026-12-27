@@ -20,6 +20,8 @@ from homeassistant.helpers import selector
 from .const import (
     CONF_AUTO_TUNE,
     CONF_HEATS_ROOMS,
+    CONF_MOLD,
+    CONF_WINDOW_DETECTION,
     CONF_KI,
     CONF_KP,
     CONF_NIGHT_ENTITY,
@@ -38,12 +40,14 @@ from .const import (
     DEFAULT_AUTO_TUNE,
     DEFAULT_KI,
     DEFAULT_KP,
+    DEFAULT_MOLD,
     DEFAULT_NAME,
     DEFAULT_OUTDOOR_GAIN,
     DEFAULT_PREHEAT,
     DEFAULT_SUMMER,
     DEFAULT_SUN,
     DEFAULT_WINDOW_CLOSE_DELAY,
+    DEFAULT_WINDOW_DETECTION,
     DEFAULT_WINDOW_OPEN_DELAY,
     DOMAIN,
 )
@@ -80,6 +84,10 @@ def _room_schema(defaults: dict[str, Any]) -> dict:
             CONF_WINDOW_CLOSE_DELAY,
             default=defaults.get(CONF_WINDOW_CLOSE_DELAY, DEFAULT_WINDOW_CLOSE_DELAY),
         ): _number(0, 1800, 5, "s"),
+        vol.Required(
+            CONF_WINDOW_DETECTION,
+            default=defaults.get(CONF_WINDOW_DETECTION, DEFAULT_WINDOW_DETECTION),
+        ): selector.BooleanSelector(),
         # suggested_value, not default: the field must be clearable in the options flow.
         vol.Optional(
             CONF_NIGHT_ENTITY, description={"suggested_value": defaults.get(CONF_NIGHT_ENTITY)}
@@ -106,6 +114,8 @@ def _room_schema(defaults: dict[str, Any]) -> dict:
         vol.Required(CONF_SUMMER, default=defaults.get(CONF_SUMMER, DEFAULT_SUMMER)):
             selector.BooleanSelector(),
         vol.Required(CONF_SUN, default=defaults.get(CONF_SUN, DEFAULT_SUN)):
+            selector.BooleanSelector(),
+        vol.Required(CONF_MOLD, default=defaults.get(CONF_MOLD, DEFAULT_MOLD)):
             selector.BooleanSelector(),
         vol.Optional(CONF_HEATS_ROOMS, default=defaults.get(CONF_HEATS_ROOMS) or []):
             selector.EntitySelector(

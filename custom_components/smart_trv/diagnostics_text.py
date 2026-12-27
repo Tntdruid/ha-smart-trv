@@ -32,6 +32,10 @@ TEXT: dict[str, dict[str, str]] = {
         "preheat_home": "☀️ Forvarmer: rummet skal være {target} kl. {time}, når I kommer hjem. ",
         "parts_sun": " − sol {s}",
         "window": "Vindue åbent. TRV'erne er slukket, og læringen står på pause.",
+        "window_guess": "🪟 Temperaturen faldt hurtigt, så et vindue er nok åbent. TRV'erne er slukket, til det er varmere igen, eller højst til kl. {time}.",
+        "night_mold": "🌙 Nattemperatur, hævet fra {night} på grund af skimmelrisiko. ",
+        "mold": " ⚠️ Skimmelrisiko: de koldeste steder på ydervæggene har i snit haft {pct} % fugt det seneste døgn. Luft ud 5-10 min et par gange om dagen, og hold afstand mellem møbler og ydervægge.",
+        "uses_more": " ⚠️ Rummet har brugt ca. {pct} % mere varme end normalt for vejret den seneste uge. Er målet ikke sat op, så tjek for et vindue på klem eller en ventil, der ikke lukker.",
         "window_resume": " Lukket igen: varmen starter om {s} sek.",
         "no_sensor": "Ingen måling fra rumsensoren. TRV'erne beholder sidste setpunkt.",
         "at_target": "Rummet er på målet ({target})",
@@ -94,6 +98,10 @@ TEXT: dict[str, dict[str, str]] = {
         "preheat_home": "☀️ Preheating: the room should be {target} at {time}, when you are back. ",
         "parts_sun": " − sun {s}",
         "window": "Window open. The TRVs are off and learning is paused.",
+        "window_guess": "🪟 The temperature dropped fast, so a window is probably open. The TRVs are off until it gets warmer again, or until {time} at the latest.",
+        "night_mold": "🌙 Night temperature, raised from {night} because of mould risk. ",
+        "mold": " ⚠️ Mould risk: the coldest spots of the outer walls have averaged {pct} % humidity over the last day. Air the room for 5-10 min a couple of times a day, and keep furniture away from the outer walls.",
+        "uses_more": " ⚠️ The room has used about {pct} % more heat than normal for the weather over the last week. If you haven't raised the target, check for a window left ajar or a valve that doesn't close.",
         "window_resume": " Closed again: heating resumes in {s} s.",
         "no_sensor": "No reading from the room sensor. The TRVs keep their last setpoint.",
         "at_target": "The room is on target ({target})",
@@ -192,6 +200,10 @@ def explain(diag: dict[str, Any], room: float | None, target: float | None, lang
     # TRV health matters whatever the room is doing (also when off or aired).
     for trv_id, problem in (diag.get("problems") or {}).items():
         text += t["problem"].format(trv=trv_id, problem=problem)
+    if diag.get("mold_risk"):
+        text += t["mold"].format(pct=f"{diag['wall_humidity']:.0f}")
+    if (more := diag.get("uses_more")) is not None:
+        text += t["uses_more"].format(pct=f"{more:.0f}")
     return text
 
 
@@ -206,6 +218,8 @@ def _explain_control(
     status = diag["status"]
     if status == STATUS_OFF:
         return t["summer"] if diag.get("summer") else t["off"]
+    if status == STATUS_WINDOW and diag.get("window_guess_until"):
+        return t["window_guess"].format(time=diag["window_guess_until"])
     if status == STATUS_WINDOW:
         text = t["window"]
         if diag.get("window_pending") == "on":
@@ -244,6 +258,8 @@ def _explain_control(
         mode += t["holiday"].format(time=diag["holiday_until"])
     elif diag.get("away"):
         mode += t["away"]
+    elif diag.get("night_raised_from") is not None:
+        mode += t["night_mold"].format(night=c(diag["night_raised_from"]))
     elif diag.get("night_active"):
         mode += t["night"]
     if diag.get("heat_source"):

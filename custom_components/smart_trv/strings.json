@@ -17,7 +17,9 @@
           "presence": "Home",
           "return_time": "Back from holiday",
           "summer_off": "Off in summer",
-          "sun_learning": "Learn from the sun"
+          "sun_learning": "Learn from the sun",
+          "window_detection": "Detect an open window without a sensor",
+          "mold_protection": "Protect against mould"
         },
         "data_description": {
           "room_sensor": "The sensor that measures the temperature you actually care about.",
@@ -30,7 +32,9 @@
           "presence": "Optional. E.g. zone.home (people at home) or a person. When nobody has been home for 30 min, the room keeps its away temperature (set on the device page).",
           "return_time": "Optional. An input_datetime with when you are back. While nobody is home, the room keeps its away temperature and warms up in time for your return.",
           "summer_off": "Needs an outdoor sensor. Turns heating off once it has averaged over 16 °C outside for a day, and back on under 14 °C. Meanwhile the valves are exercised once a week.",
-          "sun_learning": "Needs a weather entity. Learns when the sun warms the room and turns down a little ahead of it on sunny days."
+          "sun_learning": "Needs a weather entity. Learns when the sun warms the room and turns down a little ahead of it on sunny days.",
+          "window_detection": "Only in rooms without window/door sensors. If the temperature drops at least 0.6 °C within 15 min, the TRVs turn off until the room gets warmer again, 30 min at most.",
+          "mold_protection": "Needs an outdoor sensor and a humidity sensor on the same device as the room sensor. While the outer walls are damp enough for mould, the night setback is halved until they are dry again. The warning always shows."
         },
         "sections": {
           "advanced": {
@@ -70,7 +74,9 @@
           "presence": "Home",
           "return_time": "Back from holiday",
           "summer_off": "Off in summer",
-          "sun_learning": "Learn from the sun"
+          "sun_learning": "Learn from the sun",
+          "window_detection": "Detect an open window without a sensor",
+          "mold_protection": "Protect against mould"
         },
         "data_description": {
           "room_sensor": "The sensor that measures the temperature you actually care about.",
@@ -83,7 +89,9 @@
           "presence": "Optional. E.g. zone.home (people at home) or a person. When nobody has been home for 30 min, the room keeps its away temperature (set on the device page).",
           "return_time": "Optional. An input_datetime with when you are back. While nobody is home, the room keeps its away temperature and warms up in time for your return.",
           "summer_off": "Needs an outdoor sensor. Turns heating off once it has averaged over 16 °C outside for a day, and back on under 14 °C. Meanwhile the valves are exercised once a week.",
-          "sun_learning": "Needs a weather entity. Learns when the sun warms the room and turns down a little ahead of it on sunny days."
+          "sun_learning": "Needs a weather entity. Learns when the sun warms the room and turns down a little ahead of it on sunny days.",
+          "window_detection": "Only in rooms without window/door sensors. If the temperature drops at least 0.6 °C within 15 min, the TRVs turn off until the room gets warmer again, 30 min at most.",
+          "mold_protection": "Needs an outdoor sensor and a humidity sensor on the same device as the room sensor. While the outer walls are damp enough for mould, the night setback is halved until they are dry again. The warning always shows."
         },
         "sections": {
           "advanced": {
@@ -159,6 +167,12 @@
       },
       "sun_reduction": {
         "name": "Sun reduction"
+      },
+      "heating_vs_normal": {
+        "name": "Heating vs. normal"
+      },
+      "wall_humidity": {
+        "name": "Humidity at cold walls"
       }
     },
     "number": {
@@ -175,6 +189,9 @@
       },
       "heat_source": {
         "name": "Extra heat source"
+      },
+      "mold_risk": {
+        "name": "Mould risk"
       }
     }
   }

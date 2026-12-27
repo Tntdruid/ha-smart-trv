@@ -1,4 +1,4 @@
-"""Per room: TRV problems (offline, silent, low battery) and an extra heat source (wood stove)."""
+"""Per room: TRV problems (offline, silent, low battery), an extra heat source and mould risk."""
 
 from __future__ import annotations
 
@@ -19,7 +19,13 @@ from .const import DOMAIN, SIGNAL_UPDATE
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    async_add_entities([TRVProblem(entry), HeatSource(entry)])
+    async_add_entities([
+        TRVProblem(entry),
+        # On while something else heats the room, e.g. a wood stove. Handy in automations.
+        RoomFlag(entry, "heat_source", BinarySensorDeviceClass.HEAT),
+        # On while the outer walls have been damp enough for mould for a day.
+        RoomFlag(entry, "mold_risk", BinarySensorDeviceClass.PROBLEM),
+    ])
 
 
 class TRVProblem(BinarySensorEntity):
@@ -60,19 +66,22 @@ class TRVProblem(BinarySensorEntity):
         return dict(self._problems)
 
 
-class HeatSource(BinarySensorEntity):
-    """On while something else heats the room, e.g. a wood stove. Handy in automations."""
+class RoomFlag(BinarySensorEntity):
+    """Something true or false about the room, from the controller's diagnostics."""
 
     _attr_has_entity_name = True
     _attr_should_poll = False
-    _attr_translation_key = "heat_source"
-    _attr_device_class = BinarySensorDeviceClass.HEAT
 
-    def __init__(self, entry: ConfigEntry) -> None:
+    def __init__(
+        self, entry: ConfigEntry, key: str, device_class: BinarySensorDeviceClass
+    ) -> None:
         self._entry = entry
+        self._key = key
+        self._attr_translation_key = key
+        self._attr_device_class = device_class
         name = {**entry.data, **entry.options}[CONF_NAME]
-        self._attr_unique_id = f"{entry.entry_id}_heat_source"
-        self.entity_id = f"binary_sensor.{slugify(name)}_heat_source"
+        self._attr_unique_id = f"{entry.entry_id}_{key}"
+        self.entity_id = f"binary_sensor.{slugify(name)}_{key}"
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)})
 
     async def async_added_to_hass(self) -> None:
@@ -84,8 +93,8 @@ class HeatSource(BinarySensorEntity):
 
     @property
     def available(self) -> bool:
-        return "heat_source" in self._entry.runtime_data.diag
+        return self._key in self._entry.runtime_data.diag
 
     @property
-    def is_on(self) -> bool:
-        return bool(self._entry.runtime_data.diag.get("heat_source"))
+    def is_on(self) -> bool | None:
+        return self._entry.runtime_data.diag.get(self._key)
