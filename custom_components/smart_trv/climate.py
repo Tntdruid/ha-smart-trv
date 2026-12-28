@@ -257,6 +257,7 @@ class SmartTRVClimate(ClimateEntity, RestoreEntity):
         self._trvs_off = False
         self._full_open_since: datetime | None = None
         self._full_open_trv_start: float | None = None
+        self._full_open_room_start: float | None = None
         # The mirror image: told to close, but the radiator stays hot (valve doesn't shut).
         self._closed_since: datetime | None = None
         self._closed_trv_start: float | None = None
@@ -574,6 +575,7 @@ class SmartTRVClimate(ClimateEntity, RestoreEntity):
             if self._full_open_since is None:
                 self._full_open_since = now
                 self._full_open_trv_start = self._average_trv_temperature()
+                self._full_open_room_start = room
         else:
             self._full_open_since = None
         if self._pi.valve_saturated and self._pi.error < 0:
@@ -698,6 +700,12 @@ class SmartTRVClimate(ClimateEntity, RestoreEntity):
                 and self._full_open_trv_start is not None
                 else None
             ),
+            "full_open_room_rise": (
+                round(self._room_temp - self._full_open_room_start, 2)
+                if self._full_open_since and self._room_temp is not None
+                and self._full_open_room_start is not None
+                else None
+            ),
             "rejected": dict(self._rejected),
             "window_pending": self._window_pending,
             "window_seconds_left": (
@@ -779,6 +787,7 @@ class SmartTRVClimate(ClimateEntity, RestoreEntity):
         }
         if self._humidity_sensor and self._outdoor_sensor:  # else the entities are unavailable
             out["wall_humidity"] = None if self._mold.average is None else round(self._mold.average)
+            out["room_humidity"] = self._read_float(self._humidity_sensor)
             out["mold_risk"] = self._mold.risk if self._mold.average is not None else None
         return out
 

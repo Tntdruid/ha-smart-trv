@@ -14,9 +14,9 @@ from typing import Any
 
 # Surface temperature factor (fRsi) of a cold corner: 0.7 is the usual limit in building codes.
 COLD_SPOT = 0.7
-MOLD_ON = 80.0  # % relative humidity at the cold spot, 24 h average: mould can grow (ISO 13788)
+MOLD_ON = 80.0  # % relative humidity at the cold spot: mould can grow (ISO 13788, monthly mean)
 MOLD_OFF = 75.0
-MOLD_HOURS = 24.0
+MOLD_HOURS = 7 * 24.0  # averaged over a week: one damp day warned in every room of a normal house
 
 DEGREE_DAY_BASE = 17.0  # °C: the usual base for heating degree days, the rest is free heat
 RECENT_DAYS = 7
@@ -52,10 +52,10 @@ def surface_humidity(room: float, humidity: float, outdoor: float) -> float:
 
 @dataclass
 class MoldRisk:
-    """24 h average of the wall humidity, so a shower or an hour's cooking doesn't count."""
+    """Week's average of the wall humidity: mould needs it damp for long, not for a shower or a day."""
 
     average: float | None = None
-    hours: float = 0.0  # observed so far; no verdict before a full day
+    hours: float = 0.0  # observed so far; no verdict before a full week
     risk: bool = False
 
     def observe(self, room: float, humidity: float, outdoor: float, dt_hours: float) -> None:
@@ -66,9 +66,9 @@ class MoldRisk:
             return
         self.hours = min(MOLD_HOURS, self.hours + dt_hours)
         self.average += (now - self.average) * min(1.0, dt_hours / self.hours)
-        if self.average < MOLD_OFF:
+        if self.average < MOLD_OFF or self.hours < MOLD_HOURS - 1e-6:
             self.risk = False
-        elif self.average >= MOLD_ON and self.hours >= MOLD_HOURS - 1e-6:
+        elif self.average >= MOLD_ON:
             self.risk = True
 
     def to_dict(self) -> dict[str, Any]:
@@ -78,7 +78,8 @@ class MoldRisk:
         if isinstance(data, dict) and isinstance(data.get("average"), (int, float)):
             self.average = float(data["average"])
             self.hours = float(data.get("hours") or 0.0)
-            self.risk = bool(data.get("risk"))
+            # Up to 0.14.0 a day was enough: such a verdict doesn't count.
+            self.risk = bool(data.get("risk")) and self.hours >= MOLD_HOURS - 1e-6
 
 
 def openings(setpoint: float, trv_temp: float) -> tuple[float, float]:

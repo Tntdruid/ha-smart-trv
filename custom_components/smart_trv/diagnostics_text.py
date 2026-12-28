@@ -16,6 +16,12 @@ CALIBRATION_WARN_DELTA = 4.0
 # Fully open this long while the TRV's own reading rose less than this: the radiator stays cold.
 COLD_RADIATOR_HOURS = 2.0
 COLD_RADIATOR_RISE = 0.5
+# A radiator that was already hot doesn't warm the TRV further either (Køkken and Værksted, 28 Dec:
+# 10 h fully open, room steady 0.2-0.4 °C under target, radiators warm). With a cold one the room
+# cools this much, or stays this far under its target without getting warmer.
+COLD_RADIATOR_ROOM_DROP = 0.5
+COLD_RADIATOR_BELOW = 1.0
+COLD_RADIATOR_ROOM_RISE = 0.3
 # Told to close this long, yet the TRV still reads this much above the room and has barely
 # cooled: the radiator stays hot, the valve doesn't shut (Soveværelse: 23.9 °C at a 21.5 setpoint).
 HOT_RADIATOR_HOURS = 2.0
@@ -34,7 +40,8 @@ TEXT: dict[str, dict[str, str]] = {
         "window": "Vindue åbent. TRV'erne er slukket, og læringen står på pause.",
         "window_guess": "🪟 Temperaturen faldt hurtigt, så et vindue er nok åbent. TRV'erne er slukket, til det er varmere igen, eller højst til kl. {time}.",
         "night_mold": "🌙 Nattemperatur, hævet fra {night} på grund af skimmelrisiko. ",
-        "mold": " ⚠️ Skimmelrisiko: de koldeste steder på ydervæggene har i snit haft {pct} % fugt det seneste døgn. Luft ud 5-10 min et par gange om dagen, og hold afstand mellem møbler og ydervægge.",
+        "mold": " ⚠️ Skimmelrisiko: {room}Inde ved de koldeste hjørner af ydervæggene er der nok ca. {pct} % (et skøn, snit for den seneste uge), og fra 80 % kan skimmel gro. Luft ud 5-10 min et par gange om dagen, og hold afstand mellem møbler og ydervægge.",
+        "mold_room": "rummet måler {pct} % fugt nu. ",
         "uses_more": " ⚠️ Rummet har brugt ca. {pct} % mere varme end normalt for vejret den seneste uge. Er målet ikke sat op, så tjek for et vindue på klem eller en ventil, der ikke lukker.",
         "window_resume": " Lukket igen: varmen starter om {s} sek.",
         "no_sensor": "Ingen måling fra rumsensoren. TRV'erne beholder sidste setpunkt.",
@@ -56,8 +63,8 @@ TEXT: dict[str, dict[str, str]] = {
         "parts_outdoor": " + udetemperatur {o}",
         "sentence": "{where}. TRV sat til {sp}, {reads}, så {valve}. {parts}.",
         "cold_radiator": (
-            " ⚠️ TRV'en har været helt åben i {h} t, men dens måling er kun steget {rise}: "
-            "radiatoren bliver ikke varm. Test: skru TRV'en af i 30 min (så er ventilen helt åben). "
+            " ⚠️ TRV'en har været helt åben i {h} t, men dens måling er kun steget {rise}, "
+            "og rummet bliver ikke varmere: radiatoren er nok kold. Mærk på den. Er den kold, så test: skru TRV'en af i 30 min (så er ventilen helt åben). "
             "Bliver radiatoren varm, sidder fejlen i TRV'en/adapteren (ventilstiften trykkes ikke "
             "fri). Forbliver den kold, er det varmeforsyningen: fyr/fjernvarme, en lukket "
             "returventil eller fastsiddende ventilstift."
@@ -100,7 +107,8 @@ TEXT: dict[str, dict[str, str]] = {
         "window": "Window open. The TRVs are off and learning is paused.",
         "window_guess": "🪟 The temperature dropped fast, so a window is probably open. The TRVs are off until it gets warmer again, or until {time} at the latest.",
         "night_mold": "🌙 Night temperature, raised from {night} because of mould risk. ",
-        "mold": " ⚠️ Mould risk: the coldest spots of the outer walls have averaged {pct} % humidity over the last day. Air the room for 5-10 min a couple of times a day, and keep furniture away from the outer walls.",
+        "mold": " ⚠️ Mould risk: {room}Right at the coldest corners of the outer walls it is probably about {pct} % (an estimate, averaged over the last week), and mould can grow from 80 %. Air the room for 5-10 min a couple of times a day, and keep furniture away from the outer walls.",
+        "mold_room": "the room measures {pct} % humidity now. ",
         "uses_more": " ⚠️ The room has used about {pct} % more heat than normal for the weather over the last week. If you haven't raised the target, check for a window left ajar or a valve that doesn't close.",
         "window_resume": " Closed again: heating resumes in {s} s.",
         "no_sensor": "No reading from the room sensor. The TRVs keep their last setpoint.",
@@ -122,8 +130,8 @@ TEXT: dict[str, dict[str, str]] = {
         "parts_outdoor": " + outdoor {o}",
         "sentence": "{where}. TRV set to {sp}, {reads}, so {valve}. {parts}.",
         "cold_radiator": (
-            " ⚠️ The TRV has been fully open for {h} h, but its reading rose only {rise}: the "
-            "radiator isn't getting hot. Test: take the TRV off for 30 min (the valve is then fully "
+            " ⚠️ The TRV has been fully open for {h} h, but its reading rose only {rise} "
+            "and the room isn't getting warmer: the radiator is probably cold. Feel it. If it is, test: take the TRV off for 30 min (the valve is then fully "
             "open). If the radiator gets hot, the TRV/adapter is at fault (the valve pin isn't "
             "released). If it stays cold, it's the heat supply: boiler/district heating, a closed "
             "return valve or a stuck valve pin."
@@ -201,7 +209,9 @@ def explain(diag: dict[str, Any], room: float | None, target: float | None, lang
     for trv_id, problem in (diag.get("problems") or {}).items():
         text += t["problem"].format(trv=trv_id, problem=problem)
     if diag.get("mold_risk"):
-        text += t["mold"].format(pct=f"{diag['wall_humidity']:.0f}")
+        measured = diag.get("room_humidity")
+        room_text = "" if measured is None else t["mold_room"].format(pct=f"{measured:.0f}")
+        text += t["mold"].format(room=room_text, pct=f"{diag['wall_humidity']:.0f}")
     if (more := diag.get("uses_more")) is not None:
         text += t["uses_more"].format(pct=f"{more:.0f}")
     return text
@@ -284,7 +294,12 @@ def _explain_control(
     rise = diag.get("full_open_trv_rise")
     # Judged by whether the TRV's reading rises, not by how warm it is: a TRV under a window
     # reads below the room even on a hot radiator.
-    if hours >= COLD_RADIATOR_HOURS and rise is not None and rise < COLD_RADIATOR_RISE:
+    room_rise = diag.get("full_open_room_rise")
+    room_suffers = room_rise is not None and (
+        room_rise <= -COLD_RADIATOR_ROOM_DROP + 1e-6
+        or (error >= COLD_RADIATOR_BELOW - 1e-6 and room_rise < COLD_RADIATOR_ROOM_RISE)
+    )
+    if hours >= COLD_RADIATOR_HOURS and rise is not None and rise < COLD_RADIATOR_RISE and room_suffers:
         text += t["cold_radiator"].format(h=_num(hours, lang), rise=c(rise))
     closed = diag.get("closed_hours", 0.0)
     drop = diag.get("closed_trv_drop")

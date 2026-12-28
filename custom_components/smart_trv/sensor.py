@@ -94,7 +94,7 @@ SENSORS = (
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=0,
     ),
-    # Humidity at the coldest spots of the outer walls, 24 h average.
+    # Humidity at the coldest spots of the outer walls, a week's average.
     SmartTRVSensorDescription(
         key="wall_humidity",
         translation_key="wall_humidity",

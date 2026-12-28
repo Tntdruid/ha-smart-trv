@@ -65,36 +65,55 @@ def test_wall_humidity() -> None:
     assert surface_humidity(21, 90, -10) == 100  # wet
 
 
-def test_mould_risk_needs_a_day_and_ignores_a_shower() -> None:
+def test_mould_risk_needs_a_week_and_ignores_a_shower() -> None:
     mold = MoldRisk()
-    for _ in range(23 * 2):
+    for _ in range(6 * 48):
         mold.observe(20, 65, 0, 0.5)
-    assert mold.risk is False  # not a full day yet
-    for _ in range(4):
+    assert mold.risk is False  # not a full week yet
+    for _ in range(48):
         mold.observe(20, 65, 0, 0.5)
     assert mold.risk is True
-    for _ in range(60):
+    for _ in range(14 * 48):
         mold.observe(21, 40, 0, 0.5)
     assert mold.risk is False
 
+    before = mold.average
     for _ in range(2):  # an hour's shower on a dry day
         mold.observe(22, 90, 0, 0.5)
+    assert mold.risk is False and mold.average < before + 1
+
+
+def test_one_damp_day_is_no_mould_risk() -> None:
+    mold = MoldRisk()
+    for _ in range(7 * 48):
+        mold.observe(21, 45, 5, 0.5)
+    for _ in range(48):
+        mold.observe(21, 65, 5, 0.5)
     assert mold.risk is False
 
 
+def test_verdict_from_a_single_day_is_dropped() -> None:
+    """0.14.0 warned after a day, in every room of a normal house: gone after the update."""
+    mold = MoldRisk()
+    mold.load({"average": 86.0, "hours": 24.0, "risk": True})
+    assert mold.risk is False
+    mold.observe(21, 65, 6, 0.5)
+    assert mold.risk is False and mold.average > 80
+
+
 async def test_mould_risk_warns_and_halves_the_night_setback(hass: HomeAssistant, trv_calls, freezer) -> None:  # noqa: F811
-    restore(hass)
+    restore(hass, mold={"average": 84.0, "hours": 167.0, "risk": False})
     add_humidity_sensor(hass, 68)
     hass.states.async_set(OUTDOOR, "0")
     hass.states.async_set(SCHEDULE, "on")
     await setup_room(hass, night_entity=SCHEDULE, outdoor_sensor=OUTDOOR, preheat=False, room="19.5")
     assert attrs(hass)["temperature"] == 19  # default night temperature
     assert hass.states.get("binary_sensor.stue_mold_risk").state == "off"
-    for _ in range(50):
+    for _ in range(3):
         await tick(hass, freezer, 30)
     assert hass.states.get("binary_sensor.stue_mold_risk").state == "on"
     assert float(hass.states.get("sensor.stue_wall_humidity").state) >= 80
-    assert "⚠️ Skimmelrisiko" in explanation(hass)
+    assert "⚠️ Skimmelrisiko: rummet måler 68 % fugt nu. Inde ved" in explanation(hass)
     assert "hævet fra 19,0 °C" in explanation(hass)
     assert attrs(hass)["temperature"] == 20  # halfway between 19 and 21
 
@@ -110,7 +129,7 @@ async def test_mould_risk_warns_and_halves_the_night_setback(hass: HomeAssistant
 
 
 async def test_mould_protection_can_be_turned_off(hass: HomeAssistant, trv_calls, freezer) -> None:  # noqa: F811
-    restore(hass, mold={"average": 90.0, "hours": 24.0, "risk": True})
+    restore(hass, mold={"average": 90.0, "hours": 168.0, "risk": True})
     add_humidity_sensor(hass, 75)
     hass.states.async_set(OUTDOOR, "0")
     hass.states.async_set(SCHEDULE, "on")

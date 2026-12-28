@@ -23,7 +23,7 @@ async def async_setup_entry(
         TRVProblem(entry),
         # On while something else heats the room, e.g. a wood stove. Handy in automations.
         RoomFlag(entry, "heat_source", BinarySensorDeviceClass.HEAT),
-        # On while the outer walls have been damp enough for mould for a day.
+        # On while the outer walls have been damp enough for mould for a week.
         RoomFlag(entry, "mold_risk", BinarySensorDeviceClass.PROBLEM),
     ])
 

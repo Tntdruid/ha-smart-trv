@@ -172,7 +172,7 @@
         "name": "Forbrug mod normalt"
       },
       "wall_humidity": {
-        "name": "Fugt ved kolde vægge"
+        "name": "Fugt ved kolde vægge (skøn)"
       }
     },
     "number": {

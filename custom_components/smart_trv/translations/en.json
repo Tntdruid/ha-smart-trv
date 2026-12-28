@@ -172,7 +172,7 @@
         "name": "Heating vs. normal"
       },
       "wall_humidity": {
-        "name": "Humidity at cold walls"
+        "name": "Humidity at cold walls (estimate)"
       }
     },
     "number": {
